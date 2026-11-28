@@ -14,9 +14,12 @@ class CorsMiddleware implements MiddlewareInterface
 {
     public function process(Request $request, RequestHandler $handler): Response
     {
-        $allowedOrigin = $_ENV['CLIENT_URL'] ?? 'http://localhost:5173';
+        $clientUrl = $_ENV['CLIENT_URL'] ?? 'http://localhost:5173';
+        $adminUrl = $_ENV['ADMIN_URL'] ?? 'http://localhost:5174';
+        $allowedOrigins = array_filter([$clientUrl, $adminUrl]);
+
         $origin = $request->getHeaderLine('Origin');
-        $responseOrigin = $origin === $allowedOrigin ? $origin : $allowedOrigin;
+        $responseOrigin = in_array($origin, $allowedOrigins, true) ? $origin : $clientUrl;
 
         if ($request->getMethod() === 'OPTIONS') {
             $response = new SlimResponse();

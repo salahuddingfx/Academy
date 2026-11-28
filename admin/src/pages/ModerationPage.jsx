@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Mail, MessageSquareWarning, Star, Trash2 } from 'lucide-react';
-import DashboardShell from '../components/DashboardShell';
+import AdminShell from '../components/AdminShell';
 import { api } from '../utils/api';
 
 const TICKET_STATUSES = ['new', 'in_progress', 'resolved'];
 
-export default function StaffModerationPage() {
+export default function ModerationPage() {
   const [tab, setTab] = useState('contacts');
   const [contacts, setContacts] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -15,15 +15,11 @@ export default function StaffModerationPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [cRes, rRes] = await Promise.all([
-        api.getStaffContacts(),
-        api.getReviews(),
-      ]);
+      const [cRes, rRes] = await Promise.all([api.getContacts(), api.getReviews()]);
       if (cRes?.ok) setContacts(cRes.contacts || []);
       if (rRes?.ok) setReviews(rRes.reviews || []);
-    } catch {
-      setContacts(JSON.parse(localStorage.getItem('contactMessages') || '[]'));
-      setReviews(JSON.parse(localStorage.getItem('academyReviews') || '[]'));
+    } catch (err) {
+      flash('error', err?.message || 'Could not load moderation queue.');
     } finally {
       setLoading(false);
     }
@@ -53,7 +49,7 @@ export default function StaffModerationPage() {
   async function handleDeleteReview(id) {
     if (!window.confirm('Delete this review permanently?')) return;
     try {
-      const res = await api.moderateDeleteReview(id);
+      const res = await api.deleteReview(id);
       if (res?.ok) {
         setReviews((prev) => prev.filter((r) => r.id !== id));
         flash('success', 'Review removed.');
@@ -64,7 +60,7 @@ export default function StaffModerationPage() {
   }
 
   return (
-    <DashboardShell title="Moderation & Support Desk">
+    <AdminShell title="Moderation & Support Desk">
       <div className="space-y-6">
         {notice && (
           <div
@@ -190,6 +186,6 @@ export default function StaffModerationPage() {
           </div>
         )}
       </div>
-    </DashboardShell>
+    </AdminShell>
   );
 }

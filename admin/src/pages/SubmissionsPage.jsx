@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, FileText, Search } from 'lucide-react';
-import DashboardShell from '../components/DashboardShell';
+import AdminShell from '../components/AdminShell';
 import { api } from '../utils/api';
 
 const STATUS_OPTIONS = ['Pending', 'Graded', 'Needs Revision'];
 
-export default function StaffSubmissionsPage() {
+export default function SubmissionsPage() {
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -16,12 +16,10 @@ export default function StaffSubmissionsPage() {
   async function loadSubmissions() {
     setLoading(true);
     try {
-      const res = await api.getStaffSubmissions();
-      if (res?.ok) {
-        setSubmissions(res.submissions || []);
-      }
-    } catch {
-      setSubmissions(JSON.parse(localStorage.getItem('taskSubmissions') || '[]'));
+      const res = await api.getSubmissions();
+      if (res?.ok) setSubmissions(res.submissions || []);
+    } catch (err) {
+      flash('error', err?.message || 'Could not load submissions.');
     } finally {
       setLoading(false);
     }
@@ -72,7 +70,7 @@ export default function StaffSubmissionsPage() {
   }, [submissions, statusFilter, search]);
 
   return (
-    <DashboardShell title="Submission Grading Queue">
+    <AdminShell title="Submission Grading Queue">
       <div className="space-y-6">
         {notice && (
           <div
@@ -228,9 +226,7 @@ export default function StaffSubmissionsPage() {
                       <td className="py-3 pr-4 text-stone-700">
                         Class {s.classNumber} · Task #{s.taskId}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-stone-600">
-                        {s.fileName || '—'}
-                      </td>
+                      <td className="py-3 pr-4 text-xs text-stone-600">{s.fileName || '—'}</td>
                       <td className="py-3 pr-4 font-bold text-emerald-700">{s.marks}/100</td>
                       <td className="py-3 pr-4">
                         <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
@@ -263,6 +259,6 @@ export default function StaffSubmissionsPage() {
           )}
         </div>
       </div>
-    </DashboardShell>
+    </AdminShell>
   );
 }

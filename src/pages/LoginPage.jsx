@@ -88,18 +88,7 @@ export default function LoginPage() {
 
     setStatus({ type: 'success', text: 'Login successful! Redirecting...' });
     const next = searchParams.get('next');
-    const roleDefault =
-      res.user?.role === 'admin'
-        ? '/admin'
-        : res.user?.role === 'instructor'
-        ? '/staff/submissions'
-        : res.user?.role === 'moderator'
-        ? '/staff/moderation'
-        : '/dashboard';
-    const target =
-      next && (next.startsWith('/dashboard') || next.startsWith('/admin') || next.startsWith('/staff') || next === '/tasks')
-        ? next
-        : roleDefault;
+    const target = next === '/tasks' || next === '/dashboard' ? next : '/dashboard';
     setTimeout(() => navigate(target), 500);
   }
 

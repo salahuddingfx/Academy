@@ -4,7 +4,6 @@ import * as Avatar from '@radix-ui/react-avatar';
 import {
   BarChart3,
   BookOpen,
-  ClipboardCheck,
   Code2,
   FileText,
   GraduationCap,
@@ -13,10 +12,8 @@ import {
   ListChecks,
   LogOut,
   Menu,
-  MessageSquareWarning,
   PanelLeftClose,
   PanelLeftOpen,
-  Shield,
   Sparkles,
   Star,
   Trophy,
@@ -48,29 +45,6 @@ const NAV_ACCOUNT = [
   { label: 'Help Center', to: '/contact', icon: HelpCircle },
 ];
 
-const NAV_STAFF = [
-  { label: 'Admin Panel', to: '/admin', icon: Shield, roles: ['admin'] },
-  {
-    label: 'Grade Submissions',
-    to: '/staff/submissions',
-    icon: ClipboardCheck,
-    roles: ['admin', 'instructor'],
-  },
-  {
-    label: 'Moderation & Tickets',
-    to: '/staff/moderation',
-    icon: MessageSquareWarning,
-    roles: ['admin', 'moderator'],
-  },
-];
-
-const ROLE_LABELS = {
-  admin: 'Administrator',
-  instructor: 'Instructor',
-  moderator: 'Moderator',
-  student: 'Student Member',
-};
-
 export default function DashboardShell({ title, children }) {
   const { currentUser, logout } = useAuth();
   const { isDark, setIsDark } = useTheme();
@@ -93,35 +67,8 @@ export default function DashboardShell({ title, children }) {
         : 'text-stone-600 hover:bg-white/75 hover:text-stone-900'
     }`;
 
-  const userRole = currentUser?.role || 'student';
-  const staffLinks = NAV_STAFF.filter((item) => item.roles.includes(userRole));
-
   const renderNavSections = (isMobile = false) => (
     <>
-      {staffLinks.length > 0 && (
-        <>
-          <nav className="space-y-1">
-            {staffLinks.map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end
-                  title={!isMobile && collapsed ? item.label : undefined}
-                  onClick={() => isMobile && setMobileOpen(false)}
-                  className={linkClass}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className={!isMobile && collapsed ? 'lg:hidden' : ''}>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </nav>
-          <div className="h-px bg-stone-200/70" />
-        </>
-      )}
-
       <nav className="space-y-1">
         {NAV_PRIMARY.map((item) => {
           const Icon = item.icon;
@@ -322,9 +269,7 @@ export default function DashboardShell({ title, children }) {
                   <p className="text-xs font-bold text-stone-900 leading-tight">
                     {currentUser?.name}
                   </p>
-                  <p className="text-[10px] text-stone-500">
-                    {ROLE_LABELS[userRole] || 'Student Member'}
-                  </p>
+                  <p className="text-[10px] text-stone-500">Student Member</p>
                 </div>
               </Link>
             </div>

@@ -9,7 +9,7 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
-import DashboardShell from '../components/DashboardShell';
+import AdminShell from '../components/AdminShell';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 
@@ -22,15 +22,13 @@ const ROLE_BADGE_STYLES = {
   student: 'bg-stone-200/70 text-stone-700',
 };
 
-export default function AdminDashboardPage() {
+export default function UsersPage() {
   const { currentUser } = useAuth();
-  const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [roleFilter, setRoleFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(null);
-
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({
     name: '',
@@ -41,37 +39,20 @@ export default function AdminDashboardPage() {
     role: 'instructor',
   });
 
-  async function loadAdminData() {
+  async function loadUsers() {
     setLoading(true);
     try {
-      const [statsRes, usersRes] = await Promise.all([
-        api.getAdminStats(),
-        api.getAdminUsers(),
-      ]);
-      if (statsRes?.ok) setStats(statsRes.stats);
-      if (usersRes?.ok) setUsers(usersRes.users || []);
-    } catch {
-      const localUsers = JSON.parse(localStorage.getItem('users') || '[]').map((u) => ({
-        ...u,
-        role: u.role || 'student',
-        isActive: u.isActive !== false,
-      }));
-      setUsers(localUsers);
-      setStats({
-        totalUsers: localUsers.length,
-        students: localUsers.filter((u) => u.role === 'student').length,
-        employees: localUsers.filter((u) => u.role !== 'student').length,
-        submissions: JSON.parse(localStorage.getItem('taskSubmissions') || '[]').length,
-        avgMarks: 90,
-        openTickets: JSON.parse(localStorage.getItem('contactMessages') || '[]').length,
-      });
+      const res = await api.getUsers();
+      if (res?.ok) setUsers(res.users || []);
+    } catch (err) {
+      flash('error', err?.message || 'Could not load users.');
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadAdminData();
+    loadUsers();
   }, []);
 
   function flash(type, text) {
@@ -82,12 +63,12 @@ export default function AdminDashboardPage() {
   async function handleCreateUser(e) {
     e.preventDefault();
     try {
-      const res = await api.createAdminUser(form);
+      const res = await api.createUser(form);
       if (res?.ok) {
         flash('success', `Created ${form.role} account for ${form.name}.`);
         setForm({ name: '', username: '', email: '', phone: '', password: '', role: 'instructor' });
         setShowCreate(false);
-        loadAdminData();
+        loadUsers();
       }
     } catch (err) {
       flash('error', err?.message || 'Could not create user.');
@@ -96,7 +77,7 @@ export default function AdminDashboardPage() {
 
   async function handleRoleChange(userId, newRole) {
     try {
-      const res = await api.updateAdminUser(userId, { role: newRole });
+      const res = await api.updateUser(userId, { role: newRole });
       if (res?.ok) {
         setUsers((prev) => prev.map((u) => (u.id === userId ? res.user : u)));
         flash('success', 'User role updated.');
@@ -108,7 +89,7 @@ export default function AdminDashboardPage() {
 
   async function handleToggleActive(user) {
     try {
-      const res = await api.updateAdminUser(user.id, { isActive: !user.isActive });
+      const res = await api.updateUser(user.id, { isActive: !user.isActive });
       if (res?.ok) {
         setUsers((prev) => prev.map((u) => (u.id === user.id ? res.user : u)));
         flash('success', res.user.isActive ? 'Account activated.' : 'Account suspended.');
@@ -121,7 +102,7 @@ export default function AdminDashboardPage() {
   async function handleDeleteUser(user) {
     if (!window.confirm(`Remove ${user.name} (${user.email}) permanently?`)) return;
     try {
-      const res = await api.deleteAdminUser(user.id);
+      const res = await api.deleteUser(user.id);
       if (res?.ok) {
         setUsers((prev) => prev.filter((u) => u.id !== user.id));
         flash('success', 'User removed.');
@@ -145,7 +126,7 @@ export default function AdminDashboardPage() {
   }, [users, roleFilter, search]);
 
   return (
-    <DashboardShell title="Admin Control Panel">
+    <AdminShell title="Users & Employee Directory">
       <div className="space-y-6">
         {notice && (
           <div
@@ -160,23 +141,6 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* Stats Grid */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[
-            { label: 'Total Accounts', value: stats?.totalUsers ?? '—', sub: `${stats?.students ?? 0} students` },
-            { label: 'Staff & Employees', value: stats?.employees ?? '—', sub: `${stats?.instructors ?? 0} instructors · ${stats?.moderators ?? 0} mods` },
-            { label: 'Task Submissions', value: stats?.submissions ?? '—', sub: `Avg marks: ${stats?.avgMarks ?? 0}%` },
-            { label: 'Open Support Tickets', value: stats?.openTickets ?? '—', sub: `${stats?.reviews ?? 0} total reviews` },
-          ].map((card) => (
-            <div key={card.label} className="rounded-2xl glass-panel p-5 space-y-1">
-              <p className="text-xs font-medium text-stone-500">{card.label}</p>
-              <p className="text-2xl font-extrabold text-stone-900">{card.value}</p>
-              <p className="text-xs text-emerald-700 font-medium">{card.sub}</p>
-            </div>
-          ))}
-        </div>
-
-        {/* Header + Add Employee Button */}
         <div className="rounded-2xl glass-panel p-5 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -184,7 +148,7 @@ export default function AdminDashboardPage() {
                 <Shield className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-stone-900">Users &amp; Employee Directory</h2>
+                <h2 className="text-lg font-bold text-stone-900">All Accounts</h2>
                 <p className="text-xs text-stone-500">
                   Manage students, instructors, moderators, and administrators.
                 </p>
@@ -268,7 +232,6 @@ export default function AdminDashboardPage() {
             </form>
           )}
 
-          {/* Filters */}
           <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-1.5">
               {['all', ...ROLE_OPTIONS].map((r) => (
@@ -299,7 +262,6 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* Users Table */}
           {loading ? (
             <p className="text-sm text-stone-500 py-8 text-center">Loading accounts...</p>
           ) : filteredUsers.length === 0 ? (
@@ -322,7 +284,7 @@ export default function AdminDashboardPage() {
                   {filteredUsers.map((u) => {
                     const isSelf = currentUser?.id === u.id;
                     return (
-                      <tr key={u.id || u.email} className="hover:bg-white/40 transition-colors">
+                      <tr key={u.id} className="hover:bg-white/40 transition-colors">
                         <td className="py-3 pr-4">
                           <p className="font-semibold text-stone-900">
                             {u.name} {isSelf && <span className="text-xs text-emerald-700">(You)</span>}
@@ -393,6 +355,6 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </div>
-    </DashboardShell>
+    </AdminShell>
   );
 }
