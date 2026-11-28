@@ -84,13 +84,13 @@ export function TaskSubmitForm({ task, classNumber, onClose }) {
   const [submitted, setSubmitted] = useState(null);
   const fileInputRef = useRef(null);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (!selectedFile) {
       alert('Please select a file to submit!');
       return;
     }
-    const result = addSubmission({
+    const result = await addSubmission({
       taskId: task.id,
       classNumber,
       fileName: selectedFile.name,
@@ -343,9 +343,9 @@ export function EditProfileModalContent({ onClose }) {
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [bio, setBio] = useState(currentUser?.bio || '');
 
-  function handleSave(e) {
+  async function handleSave(e) {
     e.preventDefault();
-    updateProfile({ name, username, email, phone, bio });
+    await updateProfile({ name, username, email, phone, bio });
     onClose();
   }
 

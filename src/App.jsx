@@ -35,6 +35,9 @@ import SubmissionsPage from './pages/SubmissionsPage';
 import ProgressPage from './pages/ProgressPage';
 import ProfilePage from './pages/ProfilePage';
 import TasksPage from './pages/TasksPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
+import StaffSubmissionsPage from './pages/StaffSubmissionsPage';
+import StaffModerationPage from './pages/StaffModerationPage';
 import { NotFoundPage } from './components/ui/404-page-not-found';
 
 function ProtectedRoute({ children }) {
@@ -42,6 +45,19 @@ function ProtectedRoute({ children }) {
   const location = useLocation();
   if (!currentUser) {
     return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  return children;
+}
+
+function RoleRoute({ roles, children }) {
+  const { currentUser } = useAuth();
+  const location = useLocation();
+  if (!currentUser) {
+    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  }
+  const role = currentUser.role || 'student';
+  if (!roles.includes(role)) {
+    return <Navigate to="/dashboard" replace />;
   }
   return children;
 }
@@ -136,7 +152,10 @@ function AppShell() {
   }
 
   const isDashboardRoute =
-    location.pathname.startsWith('/dashboard') || location.pathname === '/tasks';
+    location.pathname.startsWith('/dashboard') ||
+    location.pathname.startsWith('/admin') ||
+    location.pathname.startsWith('/staff') ||
+    location.pathname === '/tasks';
 
   return (
     <div className="relative min-h-screen flex flex-col bg-stone-100 text-stone-900 overflow-x-clip">
@@ -253,6 +272,30 @@ function AppShell() {
                   <ProtectedRoute>
                     <TasksPage onViewTask={openTaskDetails} onSubmitTask={openTaskSubmit} />
                   </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin"
+                element={
+                  <RoleRoute roles={['admin']}>
+                    <AdminDashboardPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/staff/submissions"
+                element={
+                  <RoleRoute roles={['admin', 'instructor']}>
+                    <StaffSubmissionsPage />
+                  </RoleRoute>
+                }
+              />
+              <Route
+                path="/staff/moderation"
+                element={
+                  <RoleRoute roles={['admin', 'moderator']}>
+                    <StaffModerationPage />
+                  </RoleRoute>
                 }
               />
               <Route path="*" element={<NotFoundPage />} />

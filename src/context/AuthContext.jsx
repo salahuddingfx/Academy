@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { api } from '../utils/api';
 
 const AuthContext = createContext(null);
 
@@ -11,11 +12,61 @@ function readJson(key, fallback) {
   }
 }
 
+function isNetworkError(err) {
+  return !err?.status;
+}
+
 export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(() => readJson('currentUser', null));
   const [submissions, setSubmissions] = useState(() => readJson('taskSubmissions', []));
 
-  function login(emailOrUsername, password) {
+  useEffect(() => {
+    let active = true;
+    async function syncSession() {
+      try {
+        const meRes = await api.me();
+        if (active && meRes?.ok && meRes.user) {
+          setCurrentUser(meRes.user);
+          localStorage.setItem('currentUser', JSON.stringify(meRes.user));
+          const subRes = await api.getSubmissions();
+          if (active && subRes?.ok && Array.isArray(subRes.submissions)) {
+            setSubmissions(subRes.submissions);
+          }
+        }
+      } catch {
+        // Backend offline or unauthenticated — keep local state
+      }
+    }
+    syncSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function login(emailOrUsername, password) {
+    try {
+      const res = await api.login({ emailOrUsername, password });
+      if (res?.ok && res.user) {
+        setCurrentUser(res.user);
+        localStorage.setItem('currentUser', JSON.stringify(res.user));
+        try {
+          const subRes = await api.getSubmissions();
+          if (subRes?.ok && Array.isArray(subRes.submissions)) {
+            setSubmissions(subRes.submissions);
+          }
+        } catch {
+          // ignore
+        }
+        return { ok: true, user: res.user };
+      }
+      return { ok: false, message: res?.message || 'Invalid email/username or password!' };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message || 'Invalid email/username or password!' };
+      }
+    }
+
+    // Offline localStorage fallback
     const users = readJson('users', []);
     const user = users.find(
       (u) =>
@@ -32,7 +83,7 @@ export function AuthProvider({ children }) {
     return { ok: true, user };
   }
 
-  function signup({ name, username, email, phone, password, confirmPassword }) {
+  async function signup({ name, username, email, phone, password, confirmPassword }) {
     if (password !== confirmPassword) {
       return { ok: false, message: 'Passwords do not match!' };
     }
@@ -40,6 +91,19 @@ export function AuthProvider({ children }) {
       return { ok: false, message: 'Password must be at least 6 characters long!' };
     }
 
+    try {
+      const res = await api.signup({ name, username, email, phone, password, confirmPassword });
+      if (res?.ok) {
+        return { ok: true, user: res.user };
+      }
+      return { ok: false, message: res?.message || 'Could not create account.' };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message || 'Could not create account.' };
+      }
+    }
+
+    // Offline localStorage fallback
     const users = readJson('users', []);
     if (users.some((u) => u.email === email)) {
       return { ok: false, message: 'User with this email already exists!' };
@@ -64,20 +128,36 @@ export function AuthProvider({ children }) {
     return { ok: true, user: newUser };
   }
 
-  function logout() {
+  async function logout() {
+    try {
+      await api.logout();
+    } catch {
+      // ignore offline logout
+    }
     setCurrentUser(null);
     localStorage.removeItem('currentUser');
   }
 
-  function requestPasswordReset(emailOrUsername, method = 'otp') {
+  async function requestPasswordReset(emailOrUsername, method = 'otp') {
     const query = emailOrUsername.trim().toLowerCase();
     if (!query) {
       return { ok: false, message: 'Please enter your email or username.' };
     }
+
+    try {
+      const res = await api.forgotPassword({ emailOrUsername: query, method });
+      if (res?.ok) return res;
+      return { ok: false, message: res?.message || 'Failed to send reset request.' };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message || 'No account found with that email or username.' };
+      }
+    }
+
+    // Offline localStorage fallback
     const users = readJson('users', []);
     const user = users.find(
-      (u) =>
-        u.email?.toLowerCase() === query || u.username?.toLowerCase() === query
+      (u) => u.email?.toLowerCase() === query || u.username?.toLowerCase() === query
     );
     if (!user) {
       return { ok: false, message: 'No account found with that email or username.' };
@@ -108,10 +188,7 @@ export function AuthProvider({ children }) {
 
     const otp = String(Math.floor(100000 + Math.random() * 900000));
     try {
-      sessionStorage.setItem(
-        'wda-reset-otp',
-        JSON.stringify({ email: user.email, otp })
-      );
+      sessionStorage.setItem('wda-reset-otp', JSON.stringify({ email: user.email, otp }));
     } catch {
       // ignore sessionStorage errors
     }
@@ -124,7 +201,17 @@ export function AuthProvider({ children }) {
     };
   }
 
-  function verifyPasswordOtp(otpInput) {
+  async function verifyPasswordOtp(otpInput, emailOrUsername = '') {
+    try {
+      const res = await api.verifyOtp({ emailOrUsername, otp: otpInput });
+      if (res?.ok) return res;
+      return { ok: false, message: res?.message || 'Invalid OTP code.' };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message || 'Invalid OTP code.' };
+      }
+    }
+
     try {
       const raw = sessionStorage.getItem('wda-reset-otp');
       if (!raw) {
@@ -140,7 +227,15 @@ export function AuthProvider({ children }) {
     }
   }
 
-  function verifyResetToken(tokenInput) {
+  async function verifyResetToken(tokenInput) {
+    try {
+      const res = await api.verifyResetToken({ token: tokenInput });
+      if (res?.ok) return res;
+      return { ok: false };
+    } catch (err) {
+      if (!isNetworkError(err)) return { ok: false };
+    }
+
     try {
       const raw = sessionStorage.getItem('wda-reset-token');
       if (!raw) return { ok: false };
@@ -152,7 +247,7 @@ export function AuthProvider({ children }) {
     }
   }
 
-  function resetPassword(emailOrUsername, newPassword) {
+  async function resetPassword(emailOrUsername, newPassword) {
     const query = emailOrUsername.trim().toLowerCase();
     if (!query) {
       return { ok: false, message: 'Please enter your email or username.' };
@@ -160,10 +255,20 @@ export function AuthProvider({ children }) {
     if (!newPassword || newPassword.length < 6) {
       return { ok: false, message: 'New password must be at least 6 characters.' };
     }
+
+    try {
+      const res = await api.resetPassword({ emailOrUsername: query, newPassword });
+      if (res?.ok) return res;
+      return { ok: false, message: res?.message || 'Could not reset password.' };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message || 'Could not reset password.' };
+      }
+    }
+
     const users = readJson('users', []);
     const idx = users.findIndex(
-      (u) =>
-        u.email?.toLowerCase() === query || u.username?.toLowerCase() === query
+      (u) => u.email?.toLowerCase() === query || u.username?.toLowerCase() === query
     );
     if (idx === -1) {
       return { ok: false, message: 'No account found with that email or username.' };
@@ -181,20 +286,45 @@ export function AuthProvider({ children }) {
     return { ok: true, message: 'Password updated! You can now sign in.' };
   }
 
-  function changePassword(currentPassword, newPassword) {
+  async function changePassword(currentPassword, newPassword) {
     if (!currentUser) return { ok: false, message: 'You must be logged in.' };
-    if (currentPassword !== currentUser.password) {
-      return { ok: false, message: 'Current password is incorrect.' };
-    }
     if (!newPassword || newPassword.length < 6) {
       return { ok: false, message: 'New password must be at least 6 characters.' };
     }
-    updateProfile({ password: newPassword });
+
+    try {
+      const res = await api.changePassword({ currentPassword, newPassword });
+      if (res?.ok) return res;
+      return { ok: false, message: res?.message || 'Could not change password.' };
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message || 'Current password is incorrect.' };
+      }
+    }
+
+    if (currentPassword !== currentUser.password) {
+      return { ok: false, message: 'Current password is incorrect.' };
+    }
+    await updateProfile({ password: newPassword });
     return { ok: true, message: 'Password changed successfully!' };
   }
 
-  function updateProfile(updates) {
+  async function updateProfile(updates) {
     if (!currentUser) return { ok: false };
+
+    try {
+      const res = await api.updateProfile(updates);
+      if (res?.ok && res.user) {
+        setCurrentUser(res.user);
+        localStorage.setItem('currentUser', JSON.stringify(res.user));
+        return { ok: true, user: res.user };
+      }
+    } catch (err) {
+      if (!isNetworkError(err)) {
+        return { ok: false, message: err?.message };
+      }
+    }
+
     const updatedUser = { ...currentUser, ...updates };
     setCurrentUser(updatedUser);
     localStorage.setItem('currentUser', JSON.stringify(updatedUser));
@@ -207,8 +337,24 @@ export function AuthProvider({ children }) {
     return { ok: true, user: updatedUser };
   }
 
-  function addSubmission({ taskId, classNumber, fileName, fileSize, notes }) {
+  async function addSubmission({ taskId, classNumber, fileName, fileSize, notes }) {
     if (!currentUser) return null;
+
+    try {
+      const res = await api.submitTask({ taskId, classNumber, fileName, fileSize, notes });
+      if (res?.ok && res.submission) {
+        const nextSubmissions = [
+          ...submissions.filter((s) => s.id !== res.submission.id),
+          res.submission,
+        ];
+        setSubmissions(nextSubmissions);
+        localStorage.setItem('taskSubmissions', JSON.stringify(nextSubmissions));
+        return res.submission;
+      }
+    } catch (err) {
+      if (!isNetworkError(err)) return null;
+    }
+
     const existing = submissions.find(
       (s) =>
         s.studentEmail === currentUser.email &&

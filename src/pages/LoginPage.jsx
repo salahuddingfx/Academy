@@ -52,14 +52,15 @@ export default function LoginPage() {
   useEffect(() => {
     const token = searchParams.get('resetToken');
     if (token) {
-      const check = verifyResetToken(token);
-      if (check.ok) {
-        setForgotMode(true);
-        setRecoveryMethod('link');
-        setResetEmail(check.email);
-        setResetStep('reset');
-        setStatus({ type: 'success', text: 'Reset link verified! Set your new password.' });
-      }
+      Promise.resolve(verifyResetToken(token)).then((check) => {
+        if (check?.ok) {
+          setForgotMode(true);
+          setRecoveryMethod('link');
+          setResetEmail(check.email);
+          setResetStep('reset');
+          setStatus({ type: 'success', text: 'Reset link verified! Set your new password.' });
+        }
+      });
     }
   }, [searchParams, verifyResetToken]);
 
@@ -71,9 +72,9 @@ export default function LoginPage() {
     return () => clearInterval(timer);
   }, [resendSeconds]);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    const res = login(emailOrUsername, password);
+    const res = await login(emailOrUsername, password);
     if (!res.ok) {
       setStatus({ type: 'error', text: res.message });
       return;
@@ -87,13 +88,24 @@ export default function LoginPage() {
 
     setStatus({ type: 'success', text: 'Login successful! Redirecting...' });
     const next = searchParams.get('next');
-    const target = next === '/tasks' || next === '/dashboard' ? next : '/dashboard';
+    const roleDefault =
+      res.user?.role === 'admin'
+        ? '/admin'
+        : res.user?.role === 'instructor'
+        ? '/staff/submissions'
+        : res.user?.role === 'moderator'
+        ? '/staff/moderation'
+        : '/dashboard';
+    const target =
+      next && (next.startsWith('/dashboard') || next.startsWith('/admin') || next.startsWith('/staff') || next === '/tasks')
+        ? next
+        : roleDefault;
     setTimeout(() => navigate(target), 500);
   }
 
-  function handleSendRecovery(e) {
+  async function handleSendRecovery(e) {
     e?.preventDefault();
-    const res = requestPasswordReset(resetEmail, recoveryMethod);
+    const res = await requestPasswordReset(resetEmail, recoveryMethod);
     if (!res.ok) {
       setStatus({ type: 'error', text: res.message });
       return;
@@ -103,9 +115,9 @@ export default function LoginPage() {
     setResetStep(recoveryMethod === 'link' ? 'link-sent' : 'otp');
   }
 
-  function handleVerifyOtp(e) {
+  async function handleVerifyOtp(e) {
     e.preventDefault();
-    const res = verifyPasswordOtp(otpCode);
+    const res = await verifyPasswordOtp(otpCode, resetEmail);
     if (!res.ok) {
       setStatus({ type: 'error', text: res.message });
       return;
@@ -114,13 +126,13 @@ export default function LoginPage() {
     setResetStep('reset');
   }
 
-  function handleResetPassword(e) {
+  async function handleResetPassword(e) {
     e.preventDefault();
     if (newPassword !== confirmNewPassword) {
       setStatus({ type: 'error', text: 'Passwords do not match.' });
       return;
     }
-    const res = resetPassword(resetEmail, newPassword);
+    const res = await resetPassword(resetEmail, newPassword);
     if (!res.ok) {
       setStatus({ type: 'error', text: res.message });
       return;

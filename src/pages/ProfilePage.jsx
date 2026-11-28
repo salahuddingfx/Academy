@@ -40,28 +40,28 @@ export default function ProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      updateProfile({ profileImage: ev.target.result });
+    reader.onload = async (ev) => {
+      await updateProfile({ profileImage: ev.target.result });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     };
     reader.readAsDataURL(file);
   }
 
-  function handleSave(e) {
+  async function handleSave(e) {
     e.preventDefault();
-    updateProfile({ name, username, email, phone, bio });
+    await updateProfile({ name, username, email, phone, bio });
     setSaved(true);
     setTimeout(() => setSaved(false), 3500);
   }
 
-  function handlePasswordChange(e) {
+  async function handlePasswordChange(e) {
     e.preventDefault();
     if (newPw !== confirmPw) {
       setPwStatus({ type: 'error', text: 'New passwords do not match.' });
       return;
     }
-    const res = changePassword(currentPw, newPw);
+    const res = await changePassword(currentPw, newPw);
     if (!res.ok) {
       setPwStatus({ type: 'error', text: res.message });
       return;

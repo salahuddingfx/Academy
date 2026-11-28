@@ -36,9 +36,9 @@ export default function SignupPage() {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    const res = signup(form);
+    const res = await signup(form);
     if (!res.ok) {
       setStatus({ type: 'error', text: res.message });
       return;
